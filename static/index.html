@@ -1,457 +1,506 @@
-<!doctype html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Daggah Store — حسابات المحل</title>
-  <style>
-    :root { --bg:#f4f7fb; --card:#fff; --line:#dbe3ee; --primary:#1d4ed8; --ink:#0f172a; --muted:#64748b; }
-    * { box-sizing:border-box; }
-    body { margin:0; font-family:Tahoma, Arial, sans-serif; background:var(--bg); color:var(--ink); }
-    .topbar { background:#fff; border-bottom:1px solid var(--line); padding:10px 16px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
-    .brand { font-weight:700; color:var(--primary); font-size:16px; display:flex; align-items:center; gap:8px; }
-    .pill { font-size:12px; padding:4px 10px; border-radius:999px; background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; }
-    .nav { display:flex; flex-wrap:wrap; gap:6px; }
-    .btn { border:1px solid var(--line); background:#fff; color:var(--ink); padding:6px 12px; border-radius:8px; cursor:pointer; font-size:13px; }
-    .btn.active { background:var(--primary); color:#fff; border-color:var(--primary); }
-    .att-bar { background:#fff; border:1px solid var(--line); border-radius:12px; margin:12px 16px; padding:10px 14px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; }
-    .att-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-    .wrap { max-width:1280px; margin:0 auto 28px; padding:0 16px; }
-    .hero { text-align:center; margin:14px 0 18px; }
-    .hero h1 { margin:0; font-size:28px; color:var(--primary); }
-    .hero p { margin:4px 0 0; color:var(--muted); font-size:13px; }
-    .grid3 { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; }
-    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; box-shadow:0 2px 8px rgba(15,23,42,.04); cursor:pointer; transition:.15s; }
-    .card:hover { border-color:#93c5fd; transform:translateY(-1px); }
-    .stat-label { font-size:13px; color:var(--muted); text-align:center; }
-    .stat-val { font-size:24px; font-weight:700; color:var(--primary); text-align:center; margin-top:6px; }
-    .module-kicker { font-size:12px; color:#d97706; font-weight:700; }
-    .module-title { font-size:20px; font-weight:700; color:var(--primary); margin:4px 0; }
-    .module-desc { font-size:13px; color:var(--muted); line-height:1.6; }
-    .panel { display:none; }
-    .panel.active { display:block; }
-    .subpanel { display:none; }
-    .subpanel.active { display:block; }
-    .split { display:grid; grid-template-columns:1.2fr .9fr; gap:14px; }
-    @media (max-width:900px) { .split { grid-template-columns:1fr; } }
-    .box { background:#fff; border:1px solid var(--line); border-radius:14px; padding:16px; }
-    .subtabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
-    .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
-    input, select { width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:8px; font-size:14px; }
-    .primary-btn { width:100%; margin-top:12px; padding:11px; border:0; border-radius:10px; background:var(--primary); color:#fff; font-weight:700; cursor:pointer; }
-    .primary-btn:disabled { opacity:.6; cursor:not-allowed; }
-    table { width:100%; border-collapse:collapse; font-size:13px; }
-    th, td { padding:10px 8px; border-bottom:1px solid #eef2f7; text-align:right; }
-    .muted { color:var(--muted); font-size:12px; }
-    .toast { margin-top:10px; font-size:13px; min-height:20px; }
-    .ok { color:#047857; }
-    .err { color:#b91c1c; }
-    .tag-out { color:#b91c1c; font-weight:700; }
-    .tag-in { color:#047857; font-weight:700; }
-  </style>
-</head>
-<body>
-  <div class="topbar">
-    <div class="brand">
-      <span>Daggah Store — حسابات المحل</span>
-      <span class="pill" id="connPill">جاهز للربط</span>
-    </div>
-    <div class="nav">
-      <button class="btn active" data-view="home" onclick="switchView('home')">الرئيسية</button>
-      <button class="btn" data-view="cashier" onclick="switchView('cashier')">الكاشير والموظف</button>
-      <button class="btn" data-view="marketing" onclick="switchView('marketing')">الماركتنج</button>
-      <button class="btn" data-view="admin" onclick="switchView('admin')">الأدمن</button>
-    </div>
-  </div>
+import os
+from datetime import datetime
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+import psycopg
+from psycopg.rows import dict_row
 
-  <div class="att-bar">
-    <div class="att-actions">
-      <strong>الحضور والانصراف</strong>
-      <span class="pill" style="background:#eef2ff;color:#1d4ed8;border-color:#c7d2fe;" id="modeBadge">وضع المعاينة</span>
-      <button class="btn" type="button">حضور</button>
-      <button class="btn" type="button">بصمة يدوية</button>
-      <button class="btn" type="button">انصراف</button>
-      <button class="btn" type="button">طلب إذن / إجازة</button>
-      <button class="btn" type="button">إذن خروج</button>
-      <button class="btn" type="button">بريك غدا</button>
-    </div>
-    <div style="min-width:170px;">
-      <select id="staffSelect">
-        <option value="حبيبه">حبيبه</option>
-        <option value="موظف 2">موظف 2</option>
-      </select>
-    </div>
-  </div>
+DATABASE_URL = os.getenv("DATABASE_URL")
 
-  <div class="wrap">
-    <!-- الرئيسية -->
-    <section id="view-home" class="panel active">
-      <div class="hero">
-        <h1>Daggah Store</h1>
-        <p>فرع العبور • v2 Clean Slate</p>
-      </div>
-      <div class="grid3">
-        <div class="card" onclick="openCashierTab('loans')">
-          <div class="stat-label">سلف الجيران المفتوحة</div>
-          <div class="stat-val" id="homeLoans">0.00 ج</div>
-        </div>
-        <div class="card" onclick="switchView('admin')">
-          <div class="stat-label">أمانات قرب الاستحقاق</div>
-          <div class="stat-val" id="homeCustody">0</div>
-        </div>
-        <div class="card">
-          <div class="stat-label">واتساب الإدارة</div>
-          <div class="stat-val" style="font-size:18px;">متصل (201551782778)</div>
-        </div>
-      </div>
+app = FastAPI(title="Daggah Store v2")
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
-      <div class="grid3" style="margin-top:14px;">
-        <div class="card" onclick="switchView('cashier')">
-          <div class="module-kicker">التشغيل اليومي</div>
-          <div class="module-title">الكاشير والموظف</div>
-          <div class="module-desc">تابات مستقلة للسلف والأمانات والدرج • تحويلات وفيزا • أصناف واستبدال</div>
-        </div>
-        <div class="card" onclick="switchView('marketing')">
-          <div class="module-kicker">KPI وحوافز</div>
-          <div class="module-title">الماركتنج</div>
-          <div class="module-desc">قوالب فيسبوك وواتساب • تعديل حر • بوستاتي وتقييمات الإدارة</div>
-        </div>
-        <div class="card" onclick="switchView('admin')">
-          <div class="module-kicker">محمي برمز</div>
-          <div class="module-title">الأدمن</div>
-          <div class="module-desc">الإغلاق والأمانات • الحضور والطلبات • الكاميرات (CH-01..CH-16) • المرتبات</div>
-        </div>
-      </div>
-    </section>
 
-    <!-- الكاشير والموظف -->
-    <section id="view-cashier" class="panel">
-      <div class="subtabs" id="cashierTabs">
-        <button class="btn" type="button" data-tab="loans" onclick="switchCashierTab('loans')">سلف الجيران</button>
-        <button class="btn" type="button" data-tab="staff-loan" onclick="switchCashierTab('staff-loan')">سلفة موظف</button>
-        <button class="btn" type="button" data-tab="expense" onclick="switchCashierTab('expense')">مصروف</button>
-        <button class="btn" type="button" data-tab="custody" onclick="switchCashierTab('custody')">أمانة</button>
-        <button class="btn" type="button" data-tab="drawer" onclick="switchCashierTab('drawer')">إيداع درج</button>
-        <button class="btn active" type="button" data-tab="transfers" onclick="switchCashierTab('transfers')">تحويلات وفيزا</button>
-        <button class="btn" type="button" data-tab="items" onclick="switchCashierTab('items')">أصناف واستبدال</button>
-      </div>
+def get_conn():
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL is not set")
+    return psycopg.connect(DATABASE_URL, row_factory=dict_row, sslmode="require")
 
-      <!-- سلف الجيران -->
-      <div id="tab-loans" class="subpanel">
-        <div class="split">
-          <div class="box">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong>سجل سلف الجيران</strong>
-              <span class="pill" id="loansNetBadge">الصافي: 0.00 ج</span>
-            </div>
-            <table style="margin-top:10px;">
-              <thead><tr><th>الجار</th><th>النوع</th><th>الملاحظة</th><th>المبلغ</th></tr></thead>
-              <tbody id="loansBody">
-                <tr><td colspan="4" class="muted">لا توجد حركات مسجلة بعد.</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <div class="box">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong>حركة سلفة جار</strong>
-              <span class="pill" style="background:#f1f5f9;color:#0f172a;border-color:#cbd5e1;">CH-01</span>
-            </div>
-            <div class="row">
-              <input id="neighborNameInput" list="neighborsList" placeholder="اسم الجار" />
-              <datalist id="neighborsList"></datalist>
-              <select id="loanDirectionSelect">
-                <option value="OUT_FROM_DRAWER">صرف سلفة من الدرج (-)</option>
-                <option value="RETURN_TO_DRAWER">رد سلفة للدرج (+)</option>
-              </select>
-            </div>
-            <div class="row">
-              <input id="loanAmountInput" placeholder="0.00" type="number" step="0.01" min="0.01" />
-              <input id="loanChannelInput" value="CH-01" placeholder="القناة (CH-01)" />
-            </div>
-            <input id="loanNoteInput" style="margin-top:10px;" placeholder="ملاحظة / تفاصيل الحركة" />
-            <button class="primary-btn" id="saveLoanBtn" type="button" onclick="saveLoan()">+ حفظ حركة الجار</button>
-            <div class="toast" id="loanToast"></div>
-          </div>
-        </div>
-      </div>
 
-      <!-- تحويلات وفيزا -->
-      <div id="tab-transfers" class="subpanel active">
-        <div class="split">
-          <div class="box">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong>تقرير التحويلات والفيزا</strong>
-              <span class="muted" id="transfersTotal">الإجمالي: 0.00 ج</span>
-            </div>
-            <table style="margin-top:10px;">
-              <thead><tr><th>الوسيلة</th><th>المرجع</th><th>التفاصيل</th><th>المبلغ</th></tr></thead>
-              <tbody id="transfersBody">
-                <tr>
-                  <td><strong>InstaPay</strong><div class="muted">CH-01 • معاينة</div></td>
-                  <td>—</td>
-                  <td>—</td>
-                  <td><strong>0.00</strong></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <div class="box">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong>تحويلات وفيزا</strong>
-              <span class="pill" style="background:#f1f5f9;color:#0f172a;border-color:#cbd5e1;">CH-01</span>
-            </div>
-            <div class="row" style="grid-template-columns:repeat(3,1fr);" id="methodButtons">
-              <button class="btn active" type="button" data-method="InstaPay" onclick="selectMethod('InstaPay')">InstaPay</button>
-              <button class="btn" type="button" data-method="Vodafone Cash" onclick="selectMethod('Vodafone Cash')">Vodafone Cash</button>
-              <button class="btn" type="button" data-method="Visa" onclick="selectMethod('Visa')">Visa</button>
-            </div>
-            <div class="row">
-              <input id="refInput" placeholder="رقم الموبايل / آخر 4 أرقام" />
-              <input id="amountInput" placeholder="0.00" type="number" step="0.01" min="0.01" />
-            </div>
-            <input id="detailsInput" style="margin-top:10px;" placeholder="الاسم / البنك / ملاحظة" />
-            <button class="primary-btn" id="saveTransferBtn" type="button" onclick="saveTransfer()">+ حفظ التحويل</button>
-            <div class="toast" id="transferToast"></div>
-          </div>
-        </div>
-      </div>
+def ensure_tables(cur):
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS payment_methods (
+            id SERIAL PRIMARY KEY,
+            name VARCHAR(60) UNIQUE NOT NULL
+        )
+    """)
+    cur.execute("""
+        INSERT INTO payment_methods (name)
+        VALUES ('InstaPay'), ('Vodafone Cash'), ('Visa')
+        ON CONFLICT (name) DO NOTHING
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS transfers_visa (
+            id SERIAL PRIMARY KEY,
+            channel_code VARCHAR(16) NOT NULL DEFAULT 'CH-01',
+            method VARCHAR(60) NOT NULL,
+            reference_code VARCHAR(80),
+            amount NUMERIC(12, 2) NOT NULL,
+            details TEXT,
+            executor_code VARCHAR(40),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS neighbor_loans (
+            id SERIAL PRIMARY KEY,
+            neighbor_name VARCHAR(120) NOT NULL,
+            executor_code VARCHAR(40) NOT NULL,
+            direction VARCHAR(30) NOT NULL,
+            amount NUMERIC(12, 2) NOT NULL,
+            note TEXT,
+            camera_channel VARCHAR(16) NOT NULL DEFAULT 'CH-01',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS staff_loans (
+            id SERIAL PRIMARY KEY,
+            staff_name VARCHAR(80) NOT NULL,
+            executor_code VARCHAR(80) NOT NULL,
+            amount NUMERIC(12, 2) NOT NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'معلقة',
+            note TEXT,
+            camera_channel VARCHAR(16) NOT NULL DEFAULT 'CH-01',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS expenses (
+            id SERIAL PRIMARY KEY,
+            category VARCHAR(60) NOT NULL,
+            executor_code VARCHAR(80) NOT NULL,
+            amount NUMERIC(12, 2) NOT NULL,
+            note TEXT,
+            camera_channel VARCHAR(16) NOT NULL DEFAULT 'CH-01',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS custody_items (
+            id SERIAL PRIMARY KEY,
+            title VARCHAR(140) NOT NULL,
+            executor_code VARCHAR(80) NOT NULL,
+            storage_location VARCHAR(40) NOT NULL,
+            due_date VARCHAR(20),
+            amount NUMERIC(12, 2) NOT NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'مفتوحة',
+            camera_channel VARCHAR(32) NOT NULL DEFAULT 'CH-01',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS drawer_deposits (
+            id SERIAL PRIMARY KEY,
+            source_label VARCHAR(120) NOT NULL,
+            executor_code VARCHAR(80) NOT NULL,
+            amount NUMERIC(12, 2) NOT NULL,
+            note TEXT,
+            camera_channel VARCHAR(16) NOT NULL DEFAULT 'CH-01',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS item_exchanges (
+            id SERIAL PRIMARY KEY,
+            return_amount NUMERIC(12, 2) NOT NULL,
+            first_alt_amount NUMERIC(12, 2) NOT NULL,
+            decision VARCHAR(40) NOT NULL,
+            second_item_mode VARCHAR(30) NOT NULL,
+            second_item_amount NUMERIC(12, 2) NOT NULL DEFAULT 0,
+            second_item_name VARCHAR(120),
+            second_item_qty INT NOT NULL DEFAULT 1,
+            drawer_effect NUMERIC(12, 2) NOT NULL DEFAULT 0,
+            needs_review BOOLEAN NOT NULL DEFAULT FALSE,
+            camera_channel VARCHAR(32) NOT NULL DEFAULT 'CH-01, CH-04',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+    """)
 
-      <!-- تابات قيد الربط -->
-      <div id="tab-staff-loan" class="subpanel"><div class="box"><strong>سلفة موظف</strong><p class="muted">جاهز للربط بـ Neon في الخطوة التالية.</p></div></div>
-      <div id="tab-expense" class="subpanel"><div class="box"><strong>مصروف</strong><p class="muted">جاهز للربط بـ Neon في الخطوة التالية.</p></div></div>
-      <div id="tab-custody" class="subpanel"><div class="box"><strong>أمانة</strong><p class="muted">جاهز للربط بـ Neon في الخطوة التالية.</p></div></div>
-      <div id="tab-drawer" class="subpanel"><div class="box"><strong>إيداع درج</strong><p class="muted">جاهز للربط بـ Neon في الخطوة التالية.</p></div></div>
-      <div id="tab-items" class="subpanel"><div class="box"><strong>أصناف واستبدال</strong><p class="muted">جاهز للربط بـ Neon في الخطوة التالية.</p></div></div>
-    </section>
 
-    <section id="view-marketing" class="panel">
-      <div class="box"><strong>قسم الماركتنج</strong><p class="muted">هيُربط بقوالب النشر والـ KPI بعد تثبيت الكاشير.</p></div>
-    </section>
+def serialize_rows(rows):
+    for r in rows:
+        for k, v in list(r.items()):
+            if hasattr(v, "quantize"):
+                r[k] = float(v)
+            elif isinstance(v, datetime):
+                r[k] = v.isoformat()
+    return rows
 
-    <section id="view-admin" class="panel">
-      <div class="box"><strong>لوحة الأدمن</strong><p class="muted">الإغلاق اليومي، الحضور والطلبات، الكاميرات (CH-01..CH-16)، والموظفون والمرتبات.</p></div>
-    </section>
-  </div>
 
-  <script>
-    let currentMethod = 'InstaPay';
-    const isOnline = location.protocol !== 'file:';
+class TransferIn(BaseModel):
+    channel_code: str = "CH-01"
+    method: str = Field(..., min_length=1)
+    reference_code: str | None = None
+    amount: float = Field(..., gt=0)
+    details: str | None = None
+    executor_code: str | None = None
 
-    function switchView(name) {
-      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
-      document.getElementById('view-' + name).classList.add('active');
-      document.querySelectorAll('.nav .btn').forEach(b => b.classList.toggle('active', b.dataset.view === name));
-      if (name === 'cashier' && isOnline) {
-        const activeTab = document.querySelector('#cashierTabs .btn.active')?.dataset.tab || 'transfers';
-        if (activeTab === 'loans') loadLoans();
-        if (activeTab === 'transfers') loadTransfers();
-      }
-    }
 
-    function switchCashierTab(tab) {
-      document.querySelectorAll('.subpanel').forEach(p => p.classList.remove('active'));
-      document.getElementById('tab-' + tab)?.classList.add('active');
-      document.querySelectorAll('#cashierTabs .btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-      if (isOnline && tab === 'loans') loadLoans();
-      if (isOnline && tab === 'transfers') loadTransfers();
-    }
+class MethodIn(BaseModel):
+    name: str = Field(..., min_length=1)
 
-    function openCashierTab(tab) {
-      switchView('cashier');
-      switchCashierTab(tab);
-    }
 
-    function selectMethod(method) {
-      currentMethod = method;
-      document.querySelectorAll('#methodButtons .btn').forEach(b => {
-        b.classList.toggle('active', b.dataset.method === method);
-      });
-    }
+class NeighborLoanIn(BaseModel):
+    neighbor_name: str = Field(..., min_length=1)
+    executor_code: str = Field(..., min_length=1)
+    direction: str  # OUT_FROM_DRAWER | RETURN_TO_DRAWER
+    amount: float = Field(..., gt=0)
+    note: str | None = None
+    camera_channel: str = "CH-01"
 
-    function escapeHtml(s) {
-      return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
-    }
 
-    async function syncOverview() {
-      if (!isOnline) return;
-      try {
-        const r = await fetch('/api/overview');
-        if (!r.ok) throw new Error();
-        const d = await r.json();
-        document.getElementById('connPill').textContent = 'متصل بـ Neon';
-        document.getElementById('modeBadge').textContent = 'متصل';
-        const loansNet = Number(d.neighbor_loans_net || 0);
-        document.getElementById('homeLoans').textContent = loansNet.toFixed(2) + ' ج';
-        document.getElementById('loansNetBadge').textContent = 'الصافي: ' + loansNet.toFixed(2) + ' ج';
-        document.getElementById('transfersTotal').textContent = 'الإجمالي: ' + Number(d.transfers_total || 0).toFixed(2) + ' ج';
-        if (Array.isArray(d.neighbors) && d.neighbors.length) {
-          document.getElementById('neighborsList').innerHTML = d.neighbors.map(n => `<option value="${escapeHtml(n)}"></option>`).join('');
+class StaffLoanIn(BaseModel):
+    staff_name: str = Field(..., min_length=1)
+    executor_code: str = Field(..., min_length=1)
+    amount: float = Field(..., gt=0)
+    note: str | None = None
+    camera_channel: str = "CH-01"
+
+
+class ExpenseIn(BaseModel):
+    category: str = Field(..., min_length=1)
+    executor_code: str = Field(..., min_length=1)
+    amount: float = Field(..., gt=0)
+    note: str | None = None
+    camera_channel: str = "CH-01"
+
+
+class CustodyIn(BaseModel):
+    title: str = Field(..., min_length=1)
+    executor_code: str = Field(..., min_length=1)
+    storage_location: str  # IN_DRAWER | SIDE_SEPARATE
+    due_date: str | None = None
+    amount: float = Field(..., gt=0)
+    camera_channel: str = "CH-01, CH-03"
+
+
+class DrawerDepositIn(BaseModel):
+    source_label: str = Field(..., min_length=1)
+    executor_code: str = Field(..., min_length=1)
+    amount: float = Field(..., gt=0)
+    note: str | None = None
+    camera_channel: str = "CH-01"
+
+
+class ExchangeIn(BaseModel):
+    return_amount: float = Field(..., ge=0)
+    first_alt_amount: float = Field(..., ge=0)
+    decision: str = "second_item"
+    second_item_mode: str = "unregistered"
+    second_item_amount: float = Field(0, ge=0)
+    second_item_name: str | None = None
+    second_item_qty: int = Field(1, ge=1)
+    camera_channel: str = "CH-01, CH-04"
+
+
+@app.get("/")
+def home():
+    return FileResponse("static/index.html")
+
+
+@app.get("/api/health")
+def health():
+    try:
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1 AS ok")
+                return {"status": "ok", "db": cur.fetchone()["ok"]}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/overview")
+def overview():
+    try:
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                ensure_tables(cur)
+                cur.execute("""
+                    SELECT COALESCE(SUM(CASE WHEN direction = 'OUT_FROM_DRAWER' THEN amount ELSE -amount END), 0) AS net
+                    FROM neighbor_loans
+                """)
+                loans_net = float(cur.fetchone()["net"])
+                cur.execute("SELECT COALESCE(SUM(amount), 0) AS total FROM transfers_visa")
+                transfers_total = float(cur.fetchone()["total"])
+                cur.execute("SELECT COUNT(*) AS cnt FROM custody_items WHERE status = 'مفتوحة'")
+                custody_open = int(cur.fetchone()["cnt"])
+                cur.execute("SELECT COALESCE(SUM(amount), 0) AS total FROM drawer_deposits")
+                deposits_total = float(cur.fetchone()["total"])
+                cur.execute("SELECT COALESCE(SUM(amount), 0) AS total FROM expenses")
+                expenses_total = float(cur.fetchone()["total"])
+                cur.execute("SELECT name FROM payment_methods ORDER BY id")
+                methods = [r["name"] for r in cur.fetchall()]
+        return {
+            "neighbor_loans_net": loans_net,
+            "transfers_total": transfers_total,
+            "custody_open_count": custody_open,
+            "deposits_total": deposits_total,
+            "expenses_total": expenses_total,
+            "payment_methods": methods,
         }
-      } catch (_) {
-        document.getElementById('connPill').textContent = 'تحقق من DATABASE_URL';
-      }
-    }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
-    async function loadLoans() {
-      if (!isOnline) return;
-      try {
-        const r = await fetch('/api/neighbor-loans?limit=30');
-        if (!r.ok) throw new Error();
-        const d = await r.json();
-        const net = Number(d.net_balance || 0);
-        document.getElementById('loansNetBadge').textContent = 'الصافي: ' + net.toFixed(2) + ' ج';
-        document.getElementById('homeLoans').textContent = net.toFixed(2) + ' ج';
-        const tbody = document.getElementById('loansBody');
-        if (!d.items || !d.items.length) {
-          tbody.innerHTML = '<tr><td colspan="4" class="muted">لا توجد حركات مسجلة بعد.</td></tr>';
-          return;
-        }
-        tbody.innerHTML = d.items.map(it => {
-          const isOut = it.direction === 'OUT_FROM_DRAWER';
-          return `<tr>
-            <td><strong>${escapeHtml(it.neighbor_name)}</strong><div class="muted">${escapeHtml(it.camera_channel)} • ${escapeHtml(it.executor_code)}</div></td>
-            <td class="${isOut ? 'tag-out' : 'tag-in'}">${isOut ? 'سلفة (-)' : 'رد (+)'}</td>
-            <td>${escapeHtml(it.note || '—')}</td>
-            <td><strong>${Number(it.amount || 0).toFixed(2)}</strong></td>
-          </tr>`;
-        }).join('');
-      } catch (_) {}
-    }
 
-    async function saveLoan() {
-      const toast = document.getElementById('loanToast');
-      const btn = document.getElementById('saveLoanBtn');
-      const neighborName = document.getElementById('neighborNameInput').value.trim();
-      const direction = document.getElementById('loanDirectionSelect').value;
-      const amount = parseFloat(document.getElementById('loanAmountInput').value);
-      const channel = document.getElementById('loanChannelInput').value.trim() || 'CH-01';
-      const note = document.getElementById('loanNoteInput').value.trim();
-      const executor = document.getElementById('staffSelect').value;
+@app.get("/api/payment-methods")
+def list_methods():
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute("SELECT name FROM payment_methods ORDER BY id")
+            return {"items": [r["name"] for r in cur.fetchall()]}
 
-      if (!neighborName) {
-        toast.className = 'toast err';
-        toast.textContent = 'اكتب اسم الجار.';
-        return;
-      }
-      if (!amount || amount <= 0) {
-        toast.className = 'toast err';
-        toast.textContent = 'اكتب مبلغ صحيح أكبر من صفر.';
-        return;
-      }
-      if (!isOnline) {
-        toast.className = 'toast err';
-        toast.textContent = 'الحفظ الفعلي يشتغل بعد تشغيل السيرفر (مش من file://).';
-        return;
-      }
 
-      btn.disabled = true;
-      toast.className = 'toast muted';
-      toast.textContent = 'جاري الحفظ...';
-      try {
-        const r = await fetch('/api/neighbor-loans', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            neighbor_name: neighborName,
-            executor_code: executor,
-            direction,
-            amount,
-            note: note || null,
-            camera_channel: channel
-          })
-        });
-        if (!r.ok) throw new Error();
-        document.getElementById('neighborNameInput').value = '';
-        document.getElementById('loanAmountInput').value = '';
-        document.getElementById('loanNoteInput').value = '';
-        toast.className = 'toast ok';
-        toast.textContent = 'تم حفظ حركة الجار في Neon.';
-        await Promise.all([loadLoans(), syncOverview()]);
-      } catch (_) {
-        toast.className = 'toast err';
-        toast.textContent = 'تعذر الحفظ — راجع الاتصال بـ Neon.';
-      } finally {
-        btn.disabled = false;
-      }
-    }
+@app.post("/api/payment-methods")
+def add_method(payload: MethodIn):
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Empty name")
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute(
+                "INSERT INTO payment_methods (name) VALUES (%s) ON CONFLICT (name) DO NOTHING RETURNING name",
+                (name,),
+            )
+            conn.commit()
+            cur.execute("SELECT name FROM payment_methods ORDER BY id")
+            return {"items": [r["name"] for r in cur.fetchall()]}
 
-    async function loadTransfers() {
-      if (!isOnline) return;
-      try {
-        const r = await fetch('/api/transfers?limit=30');
-        if (!r.ok) throw new Error();
-        const d = await r.json();
-        const tbody = document.getElementById('transfersBody');
-        if (!d.items || !d.items.length) {
-          tbody.innerHTML = '<tr><td colspan="4" class="muted">لا توجد تحويلات مسجلة بعد.</td></tr>';
-          return;
-        }
-        let sum = 0;
-        tbody.innerHTML = d.items.map(it => {
-          const amt = Number(it.amount || 0);
-          sum += amt;
-          return `<tr>
-            <td><strong>${escapeHtml(it.method)}</strong><div class="muted">${escapeHtml(it.channel_code)}${it.executor_code ? ' • ' + escapeHtml(it.executor_code) : ''}</div></td>
-            <td>${escapeHtml(it.reference_code || '—')}</td>
-            <td>${escapeHtml(it.details || '—')}</td>
-            <td><strong>${amt.toFixed(2)}</strong></td>
-          </tr>`;
-        }).join('');
-        document.getElementById('transfersTotal').textContent = 'الإجمالي: ' + sum.toFixed(2) + ' ج';
-      } catch (_) {}
-    }
 
-    async function saveTransfer() {
-      const toast = document.getElementById('transferToast');
-      const btn = document.getElementById('saveTransferBtn');
-      const amount = parseFloat(document.getElementById('amountInput').value);
-      const ref = document.getElementById('refInput').value.trim();
-      const details = document.getElementById('detailsInput').value.trim();
-      const executor = document.getElementById('staffSelect').value;
+@app.get("/api/transfers")
+def list_transfers(limit: int = 50):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute("SELECT * FROM transfers_visa ORDER BY id DESC LIMIT %s", (min(max(limit, 1), 200),))
+            return {"items": serialize_rows(cur.fetchall())}
 
-      if (!amount || amount <= 0) {
-        toast.className = 'toast err';
-        toast.textContent = 'اكتب مبلغ صحيح أكبر من صفر.';
-        return;
-      }
-      if (!isOnline) {
-        toast.className = 'toast err';
-        toast.textContent = 'الحفظ الفعلي يشتغل بعد تشغيل السيرفر (مش من file://).';
-        return;
-      }
 
-      btn.disabled = true;
-      toast.className = 'toast muted';
-      toast.textContent = 'جاري الحفظ...';
-      try {
-        const r = await fetch('/api/transfers', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            channel_code: 'CH-01',
-            method: currentMethod,
-            reference_code: ref || null,
-            amount,
-            details: details || null,
-            executor_code: executor
-          })
-        });
-        if (!r.ok) throw new Error();
-        document.getElementById('amountInput').value = '';
-        document.getElementById('refInput').value = '';
-        document.getElementById('detailsInput').value = '';
-        toast.className = 'toast ok';
-        toast.textContent = 'تم حفظ التحويل في Neon.';
-        await Promise.all([loadTransfers(), syncOverview()]);
-      } catch (_) {
-        toast.className = 'toast err';
-        toast.textContent = 'تعذر الحفظ — راجع الاتصال بـ Neon.';
-      } finally {
-        btn.disabled = false;
-      }
-    }
+@app.post("/api/transfers")
+def create_transfer(payload: TransferIn):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute(
+                """
+                INSERT INTO transfers_visa (channel_code, method, reference_code, amount, details, executor_code)
+                VALUES (%s, %s, %s, %s, %s, %s) RETURNING *
+                """,
+                (
+                    payload.channel_code.strip() or "CH-01",
+                    payload.method.strip(),
+                    (payload.reference_code or "").strip() or None,
+                    payload.amount,
+                    (payload.details or "").strip() or None,
+                    (payload.executor_code or "").strip() or None,
+                ),
+            )
+            row = serialize_rows([cur.fetchone()])[0]
+            conn.commit()
+            return {"item": row}
 
-    syncOverview();
-  </script>
-</body>
-</html>
+
+@app.get("/api/neighbor-loans")
+def list_neighbor_loans(limit: int = 50):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute("SELECT * FROM neighbor_loans ORDER BY id DESC LIMIT %s", (min(max(limit, 1), 200),))
+            rows = serialize_rows(cur.fetchall())
+            net = sum(r["amount"] if r["direction"] == "OUT_FROM_DRAWER" else -r["amount"] for r in rows)
+            return {"net_balance": net, "items": rows}
+
+
+@app.post("/api/neighbor-loans")
+def create_neighbor_loan(payload: NeighborLoanIn):
+    direction = payload.direction.strip().upper()
+    if direction not in ("OUT_FROM_DRAWER", "RETURN_TO_DRAWER"):
+        raise HTTPException(status_code=400, detail="Invalid direction")
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute(
+                """
+                INSERT INTO neighbor_loans (neighbor_name, executor_code, direction, amount, note, camera_channel)
+                VALUES (%s, %s, %s, %s, %s, %s) RETURNING *
+                """,
+                (
+                    payload.neighbor_name.strip(),
+                    payload.executor_code.strip(),
+                    direction,
+                    payload.amount,
+                    (payload.note or "").strip() or None,
+                    payload.camera_channel.strip() or "CH-01",
+                ),
+            )
+            row = serialize_rows([cur.fetchone()])[0]
+            conn.commit()
+            return {"item": row}
+
+
+@app.get("/api/staff-loans")
+def list_staff_loans(limit: int = 50):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute("SELECT * FROM staff_loans ORDER BY id DESC LIMIT %s", (min(max(limit, 1), 200),))
+            return {"items": serialize_rows(cur.fetchall())}
+
+
+@app.post("/api/staff-loans")
+def create_staff_loan(payload: StaffLoanIn):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute(
+                """
+                INSERT INTO staff_loans (staff_name, executor_code, amount, note, camera_channel)
+                VALUES (%s, %s, %s, %s, %s) RETURNING *
+                """,
+                (payload.staff_name.strip(), payload.executor_code.strip(), payload.amount, payload.note, payload.camera_channel),
+            )
+            row = serialize_rows([cur.fetchone()])[0]
+            conn.commit()
+            return {"item": row}
+
+
+@app.get("/api/expenses")
+def list_expenses(limit: int = 50):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute("SELECT * FROM expenses ORDER BY id DESC LIMIT %s", (min(max(limit, 1), 200),))
+            return {"items": serialize_rows(cur.fetchall())}
+
+
+@app.post("/api/expenses")
+def create_expense(payload: ExpenseIn):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute(
+                """
+                INSERT INTO expenses (category, executor_code, amount, note, camera_channel)
+                VALUES (%s, %s, %s, %s, %s) RETURNING *
+                """,
+                (payload.category.strip(), payload.executor_code.strip(), payload.amount, payload.note, payload.camera_channel),
+            )
+            row = serialize_rows([cur.fetchone()])[0]
+            conn.commit()
+            return {"item": row}
+
+
+@app.get("/api/custody")
+def list_custody(limit: int = 50):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute("SELECT * FROM custody_items ORDER BY id DESC LIMIT %s", (min(max(limit, 1), 200),))
+            return {"items": serialize_rows(cur.fetchall())}
+
+
+@app.post("/api/custody")
+def create_custody(payload: CustodyIn):
+    loc = payload.storage_location.strip().upper()
+    if loc not in ("IN_DRAWER", "SIDE_SEPARATE"):
+        raise HTTPException(status_code=400, detail="Invalid storage_location")
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute(
+                """
+                INSERT INTO custody_items (title, executor_code, storage_location, due_date, amount, camera_channel)
+                VALUES (%s, %s, %s, %s, %s, %s) RETURNING *
+                """,
+                (payload.title.strip(), payload.executor_code.strip(), loc, payload.due_date, payload.amount, payload.camera_channel),
+            )
+            row = serialize_rows([cur.fetchone()])[0]
+            conn.commit()
+            return {"item": row}
+
+
+@app.post("/api/custody/{item_id}/return")
+def return_custody(item_id: int):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute("UPDATE custody_items SET status = 'مردودة' WHERE id = %s RETURNING *", (item_id,))
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Not found")
+            conn.commit()
+            return {"item": serialize_rows([row])[0]}
+
+
+@app.get("/api/drawer-deposits")
+def list_deposits(limit: int = 50):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute("SELECT * FROM drawer_deposits ORDER BY id DESC LIMIT %s", (min(max(limit, 1), 200),))
+            return {"items": serialize_rows(cur.fetchall())}
+
+
+@app.post("/api/drawer-deposits")
+def create_deposit(payload: DrawerDepositIn):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute(
+                """
+                INSERT INTO drawer_deposits (source_label, executor_code, amount, note, camera_channel)
+                VALUES (%s, %s, %s, %s, %s) RETURNING *
+                """,
+                (payload.source_label.strip(), payload.executor_code.strip(), payload.amount, payload.note, payload.camera_channel),
+            )
+            row = serialize_rows([cur.fetchone()])[0]
+            conn.commit()
+            return {"item": row}
+
+
+@app.get("/api/exchanges")
+def list_exchanges(limit: int = 50):
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute("SELECT * FROM item_exchanges ORDER BY id DESC LIMIT %s", (min(max(limit, 1), 200),))
+            return {"items": serialize_rows(cur.fetchall())}
+
+
+@app.post("/api/exchanges")
+def create_exchange(payload: ExchangeIn):
+    diff_first = payload.return_amount - payload.first_alt_amount
+    second_total = payload.second_item_amount * payload.second_item_qty if payload.decision == "second_item" else 0.0
+    drawer_effect = diff_first - second_total
+    needs_review = payload.second_item_mode == "unregistered" and payload.decision == "second_item"
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            ensure_tables(cur)
+            cur.execute(
+                """
+                INSERT INTO item_exchanges (
+                    return_amount, first_alt_amount, decision, second_item_mode,
+                    second_item_amount, second_item_name, second_item_qty,
+                    drawer_effect, needs_review, camera_channel
+                ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *
+                """,
+                (
+                    payload.return_amount,
+                    payload.first_alt_amount,
+                    payload.decision,
+                    payload.second_item_mode,
+                    payload.second_item_amount,
+                    payload.second_item_name,
+                    payload.second_item_qty,
+                    drawer_effect,
+                    needs_review,
+                    payload.camera_channel,
+                ),
+            )
+            row = serialize_rows([cur.fetchone()])[0]
+            conn.commit()
+            return {"item": row}
